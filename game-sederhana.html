@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bounding Words: Susun Cerita & Tanda Baca</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Fredoka & Nunito -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Tone.js untuk efek suara lembut tanpa URL eksternal -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        display: ['Fredoka', 'sans-serif'],
+                        body: ['Nunito', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #F3E8FF 0%, #E0F2FE 50%, #FFFFFF 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        h1, h2, h3, .font-display {
+            font-family: 'Fredoka', sans-serif;
+        }
+        /* Area bermain kartu melayang */
+        #arena {
+            position: relative;
+            width: 100%;
+            min-height: 360px;
+            height: 46vh;
+            max-height: 520px;
+            overflow: hidden;
+            background: radial-gradient(circle at 20% 20%, rgba(255,255,255,0.9), rgba(243,232,255,0.45) 50%, rgba(224,242,254,0.6) 100%);
+        }
+        /* Kartu kata berbentuk kapsul (rounded pill) */
+        .word-pill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            user-select: none;
+            cursor: pointer;
+            white-space: nowrap;
+            will-change: transform;
+            transition: opacity 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            box-shadow: 0 8px 18px rgba(100, 116, 139, 0.14);
+        }
+        .word-pill:hover {
+            z-index: 30;
+            filter: brightness(0.97);
+            box-shadow: 0 10px 22px rgba(99, 102, 241, 0.25);
+        }
+        .word-pill.is-selected {
+            opacity: 0.42;
+            filter: grayscale(0.35);
+            box-shadow: 0 2px 6px rgba(100, 116, 139, 0.1);
+            border-style: dashed !important;
+        }
+        .word-pill.is-punct {
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 700;
+            min-width: 52px;
+            text-align: center;
+        }
+        /* Tombol 3D lembut */
+        .btn-soft {
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+            box-shadow: 0 4px 0 rgba(100, 116, 139, 0.18);
+        }
+        .btn-soft:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 5px 0 rgba(100, 116, 139, 0.18);
+        }
+        .btn-soft:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(100, 116, 139, 0.18);
+        }
+        /* Animasi muncul untuk kotak kunci jawaban */
+        @keyframes fadeSlide {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-slide {
+            animation: fadeSlide 0.28s ease-out forwards;
+        }
+        /* Warna highlight tanda baca di kunci jawaban */
+        .punct-highlight {
+            display: inline-block;
+            color: #E11D48;
+            background-color: #FFE4E6;
+            font-weight: 900;
+            padding: 0 6px;
+            margin: 0 1px;
+            border-radius: 8px;
+            border: 2px solid #FDA4AF;
+        }
+    </style>
+</head>
+<body class="text-slate-800 p-3 sm:p-5">
+
+    <div class="max-w-7xl mx-auto flex flex-col gap-4">
+
+        <!-- HEADER -->
+        <header class="bg-white/90 backdrop-blur-md rounded-3xl shadow-lg border-2 border-purple-100 p-4 sm:p-5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- Judul & Instruksi -->
+                <div>
+                    <div class="inline-flex items-center gap-2 bg-purple-100 text-purple-700 font-bold text-xs px-3 py-1 rounded-full mb-1.5">
+                        <span>🎈</span> Game Bahasa Indonesia • Kelas SD
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-display font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-600 via-indigo-600 to-sky-500">
+                        Bounding Words: Susun Cerita &amp; Tanda Baca
+                    </h1>
+                    <p class="text-slate-600 font-semibold text-sm sm:text-base mt-0.5">
+                        Amati kata yang melayang, lalu susun menjadi cerita yang benar di bukumu!
+                    </p>
+                </div>
+
+                <!-- Tombol Kontrol Utama -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="pause-btn" onclick="togglePause()" class="btn-soft bg-amber-400 hover:bg-amber-500 text-amber-950 font-display font-bold px-4 py-2.5 rounded-2xl text-sm sm:text-base flex items-center gap-2">
+                        <span id="pause-icon">⏸️</span>
+                        <span id="pause-label">Pause Gerakan</span>
+                    </button>
+                    <button onclick="reshuffleCards()" class="btn-soft bg-sky-400 hover:bg-sky-500 text-sky-950 font-display font-bold px-4 py-2.5 rounded-2xl text-sm sm:text-base flex items-center gap-2">
+                        <span>🔀</span>
+                        <span>Acak Ulang</span>
+                    </button>
+                    <button id="answer-btn" onclick="toggleAnswerKey()" class="btn-soft bg-purple-500 hover:bg-purple-600 text-white font-display font-bold px-4 py-2.5 rounded-2xl text-sm sm:text-base flex items-center gap-2">
+                        <span>👁️</span>
+                        <span id="answer-label">Tampilkan Kunci Jawaban</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bar Navigasi Cerita & Mode Tampilan -->
+            <div class="mt-4 pt-3.5 border-t-2 border-purple-50 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <!-- Tab Cerita 1, 2, 3 -->
+                <div class="flex flex-wrap items-center gap-2" id="story-tabs">
+                    <!-- Diisi oleh JS -->
+                </div>
+
+                <!-- Mode Tampilan: Per Kalimat vs Semua Kalimat Sekaligus -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="inline-flex bg-slate-100 p-1 rounded-2xl border border-slate-200">
+                        <button id="mode-single-btn" onclick="setViewMode('single')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all">
+                            Per Kalimat
+                        </button>
+                        <button id="mode-all-btn" onclick="setViewMode('all')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all">
+                            Semua Kalimat Sekaligus
+                        </button>
+                    </div>
+
+                    <!-- Navigasi Nomor Kalimat (hanya muncul saat mode Per Kalimat) -->
+                    <div id="sentence-nav" class="flex items-center gap-1.5">
+                        <button onclick="prevSentence()" class="btn-soft bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold w-9 h-9 rounded-xl flex items-center justify-center" title="Kalimat Sebelumnya">
+                            ◀
+                        </button>
+                        <span id="sentence-indicator" class="bg-indigo-50 border border-indigo-200 text-indigo-700 font-display font-bold text-xs sm:text-sm px-3 py-1.5 rounded-xl">
+                            Kalimat 1 / 3
+                        </span>
+                        <button onclick="nextSentence()" class="btn-soft bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold w-9 h-9 rounded-xl flex items-center justify-center" title="Kalimat Berikutnya">
+                            ▶
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- KOTAK KUNCI JAWABAN (FITUR KHUSUS GURU) -->
+        <section id="answer-panel" class="hidden bg-white/95 backdrop-blur-md rounded-3xl shadow-lg border-4 border-rose-200 p-5 animate-fade-slide">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">📝</span>
+                    <h2 class="font-display font-bold text-lg sm:text-xl text-rose-700">
+                        Kunci Jawaban (Mode Evaluasi Guru)
+                    </h2>
+                </div>
+                <div class="inline-flex bg-rose-50 p-1 rounded-xl border border-rose-200">
+                    <button id="key-mode-current" onclick="setAnswerMode('current')" class="px-3 py-1 rounded-lg font-bold text-xs transition-all">
+                        Kalimat Aktif
+                    </button>
+                    <button id="key-mode-full" onclick="setAnswerMode('full')" class="px-3 py-1 rounded-lg font-bold text-xs transition-all">
+                        Tampilkan Cerita Utuh
+                    </button>
+                </div>
+            </div>
+            <div id="answer-content" class="bg-rose-50/60 border-2 border-rose-100 rounded-2xl p-4 sm:p-5 text-lg sm:text-2xl font-bold text-slate-800 leading-relaxed">
+                <!-- Diisi oleh JS -->
+            </div>
+            <p class="text-xs sm:text-sm font-semibold text-rose-600 mt-2.5">
+                💡 Tanda baca yang disorot merah (<span class="punct-highlight text-xs">.</span> <span class="punct-highlight text-xs">,</span> <span class="punct-highlight text-xs">?</span> <span class="punct-highlight text-xs">!</span>) memudahkan siswa memeriksa penulisan di buku.
+            </p>
+        </section>
+
+        <!-- AREA BERMAIN: KATA MELAYANG -->
+        <main class="bg-white/80 backdrop-blur-md rounded-3xl shadow-xl border-4 border-white overflow-hidden">
+            <div class="px-4 py-2.5 bg-gradient-to-r from-purple-100/80 via-sky-100/80 to-pink-100/80 border-b border-white flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-bold text-slate-600">
+                <div class="flex items-center gap-2">
+                    <span id="story-badge" class="bg-white px-3 py-1 rounded-full text-purple-700 shadow-sm">
+                        Cerita 1: Kerja Bakti di Kelas
+                    </span>
+                    <span id="status-badge" class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full">
+                        ● Bergerak
+                    </span>
+                </div>
+                <span class="text-slate-500">
+                    Klik kartu kata untuk memasukkan ke <strong>Kotak Susunan</strong> di bawah ↓
+                </span>
+            </div>
+
+            <!-- Arena Pantulan -->
+            <div id="arena" aria-label="Area kartu kata melayang"></div>
+        </main>
+
+        <!-- KOTAK SUSUNAN DI BAGIAN BAWAH -->
+        <section class="bg-white/95 backdrop-blur-md rounded-3xl shadow-lg border-2 border-sky-100 p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl">🧩</span>
+                    <h2 class="font-display font-bold text-base sm:text-lg text-slate-800">
+                        Kotak Susunan Bersama
+                    </h2>
+                    <span id="assembled-count" class="text-xs font-bold bg-sky-100 text-sky-700 px-2.5 py-0.5 rounded-full">
+                        0 kata
+                    </span>
+                </div>
+                <button onclick="clearAssembled()" class="btn-soft bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm px-3.5 py-1.5 rounded-xl">
+                    🗑️ Kosongkan Susunan
+                </button>
+            </div>
+
+            <div id="assembled-box" class="min-h-[68px] bg-sky-50/60 border-2 border-dashed border-sky-300 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+                <span id="assembled-placeholder" class="text-slate-400 font-semibold text-sm sm:text-base italic px-2">
+                    Klik kartu kata yang melayang untuk mulai menyusun kalimat di sini...
+                </span>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        // ============================
+        // DATA 3 CERITA PENDEK
+        // ============================
+        const stories = [
+            {
+                id: 0,
+                shortTitle: "Cerita 1",
+                title: "Kerja Bakti di Kelas",
+                sentences: [
+                    "Wah, kelas kita terlihat sangat kotor pagi ini!",
+                    "Ayo, kita sapu lantai, rapikan meja, dan bersihkan papan tulis bersama.",
+                    "Nah, apakah sekarang kelas kita sudah nyaman untuk belajar?"
+                ]
+            },
+            {
+                id: 1,
+                shortTitle: "Cerita 2",
+                title: "Pergi ke Pasar",
+                sentences: [
+                    "Pagi ini, Ibu mengajak aku pergi ke pasar tradisional.",
+                    "Di sana, kami membeli bayam, wortel, apel, dan ikan segar.",
+                    "Hati-hati, jangan sampai kantong belanjaan itu jatuh ke jalan!"
+                ]
+            },
+            {
+                id: 2,
+                shortTitle: "Cerita 3",
+                title: "Buku yang Hilang",
+                sentences: [
+                    "Dito tampak bingung di dalam perpustakaan sekolah.",
+                    "Di mana kamu meletakkan buku cerita itu, Dito?",
+                    "Coba lihat di bawah meja, di dalam tas, atau di rak belakang.",
+                    "Hore, akhirnya buku kesayanganku sudah ketemu!"
+                ]
+            }
+        ];
+
+        // Palet warna pastel untuk kartu kata (biru, hijau, kuning, merah muda, oranye)
+        const pastelPalette = [
+            "bg-sky-100 border-sky-300 text-sky-900",
+            "bg-emerald-100 border-emerald-300 text-emerald-900",
+            "bg-amber-100 border-amber-300 text-amber-900",
+            "bg-pink-100 border-pink-300 text-pink-900",
+            "bg-orange-100 border-orange-300 text-orange-900"
+        ];
+
+        // ============================
+        // STATE APLIKASI
+        // ============================
+        let currentStoryIdx = 0;
+        let viewMode = 'single'; // 'single' | 'all'
+        let currentSentenceIdx = 0;
+        let isPaused = false;
+        let showAnswer = false;
+        let answerMode = 'full'; // 'current' | 'full'
+
+        let cards = []; // { id, text, isPunct, x, y, vx, vy, width, height, el, selected, colorClass }
+        let selectedOrder = []; // array of card ids
+        let rafId = null;
+
+        // ============================
+        // EFEK SUARA LEMBUT (Tone.js)
+        // ============================
+        function playPopSound(isAdd = true) {
+            if (typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                const synth = new Tone.Synth({
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.01, decay: 0.08, sustain: 0, release: 0.08 }
+                }).toDestination();
+                synth.volume.value = -10;
+                const now = Tone.now();
+                synth.triggerAttackRelease(isAdd ? "C5" : "G4", "32n", now);
+            } catch (e) {
+                // Abaikan jika audio diblokir browser
+            }
+        }
+
+        // ============================
+        // TOKENISASI KATA & TANDA BACA
+        // ============================
+        function tokenizeSentence(sentence) {
+            // Memisahkan tanda baca (, . ? !) sebagai kartu terpisah
+            const rawTokens = sentence.match(/[A-Za-zÀ-ÿ0-9\-]+|[.,!?]/g) || [];
+            return rawTokens.map(token => ({
+                text: token,
+                isPunct: /^[.,!?]$/.test(token)
+            }));
+        }
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        // ============================
+        // RENDER TAB & KONTROL
+        // ============================
+        function renderStoryTabs() {
+            const container = document.getElementById('story-tabs');
+            container.innerHTML = stories.map((st, idx) => {
+                const active = idx === currentStoryIdx;
+                return `
+                    <button onclick="selectStory(${idx})" class="btn-soft px-4 py-2 rounded-2xl font-display font-bold text-sm transition-all ${
+                        active
+                            ? 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white'
+                            : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200'
+                    }">
+                        ${st.shortTitle}: ${st.title}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function updateModeButtons() {
+            const singleBtn = document.getElementById('mode-single-btn');
+            const allBtn = document.getElementById('mode-all-btn');
+            const sentenceNav = document.getElementById('sentence-nav');
+            const story = stories[currentStoryIdx];
+
+            if (viewMode === 'single') {
+                singleBtn.className = 'px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm bg-white text-purple-700 shadow-sm';
+                allBtn.className = 'px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-700';
+                sentenceNav.classList.remove('hidden');
+                document.getElementById('sentence-indicator').textContent = `Kalimat ${currentSentenceIdx + 1} / ${story.sentences.length}`;
+            } else {
+                allBtn.className = 'px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm bg-white text-purple-700 shadow-sm';
+                singleBtn.className = 'px-3.5 py-1.5 rounded-xl font-bold text-xs sm:text-sm text-slate-500 hover:text-slate-700';
+                sentenceNav.classList.add('hidden');
+            }
+
+            document.getElementById('story-badge').textContent = `${story.shortTitle}: ${story.title}` + (viewMode === 'single' ? ` • Kalimat ${currentSentenceIdx + 1}` : ' • Semua Kalimat');
+        }
+
+        function selectStory(idx) {
+            currentStoryIdx = idx;
+            currentSentenceIdx = 0;
+            renderStoryTabs();
+            updateModeButtons();
+            spawnCards();
+            renderAnswerContent();
+        }
+
+        function setViewMode(mode) {
+            viewMode = mode;
+            updateModeButtons();
+            spawnCards();
+            renderAnswerContent();
+        }
+
+        function prevSentence() {
+            const len = stories[currentStoryIdx].sentences.length;
+            currentSentenceIdx = (currentSentenceIdx - 1 + len) % len;
+            updateModeButtons();
+            spawnCards();
+            renderAnswerContent();
+        }
+
+        function nextSentence() {
+            const len = stories[currentStoryIdx].sentences.length;
+            currentSentenceIdx = (currentSentenceIdx + 1) % len;
+            updateModeButtons();
+            spawnCards();
+            renderAnswerContent();
+        }
+
+        // ============================
+        // PAUSE / PLAY & ACAK ULANG
+        // ============================
+        function togglePause() {
+            isPaused = !isPaused;
+            const btn = document.getElementById('pause-btn');
+            const icon = document.getElementById('pause-icon');
+            const label = document.getElementById('pause-label');
+            const badge = document.getElementById('status-badge');
+
+            if (isPaused) {
+                btn.className = 'btn-soft bg-emerald-500 hover:bg-emerald-600 text-white font-display font-bold px-4 py-2.5 rounded-2xl text-sm sm:text-base flex items-center gap-2';
+                icon.textContent = '▶️';
+                label.textContent = 'Play Gerakan';
+                badge.textContent = '⏸ Dijeda (Fokus Mencatat)';
+                badge.className = 'bg-amber-100 text-amber-800 px-3 py-1 rounded-full';
+            } else {
+                btn.className = 'btn-soft bg-amber-400 hover:bg-amber-500 text-amber-950 font-display font-bold px-4 py-2.5 rounded-2xl text-sm sm:text-base flex items-center gap-2';
+                icon.textContent = '⏸️';
+                label.textContent = 'Pause Gerakan';
+                badge.textContent = '● Bergerak';
+                badge.className = 'bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full';
+            }
+        }
+
+        function reshuffleCards() {
+            spawnCards();
+            playPopSound(true);
+        }
+
+        // ============================
+        // KUNCI JAWABAN (FITUR GURU)
+        // ============================
+        function formatWithHighlightedPunct(text) {
+            return text.replace(/([.,!?])/g, '<span class="punct-highlight">$1</span>');
+        }
+
+        function toggleAnswerKey() {
+            showAnswer = !showAnswer;
+            const panel = document.getElementById('answer-panel');
+            const label = document.getElementById('answer-label');
+
+            if (showAnswer) {
+                panel.classList.remove('hidden');
+                label.textContent = 'Sembunyikan Kunci Jawaban';
+                renderAnswerContent();
+            } else {
+                panel.classList.add('hidden');
+                label.textContent = 'Tampilkan Kunci Jawaban';
+            }
+        }
+
+        function setAnswerMode(mode) {
+            answerMode = mode;
+            renderAnswerContent();
+        }
+
+        function renderAnswerContent() {
+            const btnCurrent = document.getElementById('key-mode-current');
+            const btnFull = document.getElementById('key-mode-full');
+            const content = document.getElementById('answer-content');
+            const story = stories[currentStoryIdx];
+
+            if (answerMode === 'current') {
+                btnCurrent.className = 'px-3 py-1 rounded-lg font-bold text-xs bg-white text-rose-700 shadow-sm';
+                btnFull.className = 'px-3 py-1 rounded-lg font-bold text-xs text-rose-500 hover:text-rose-700';
+                const text = viewMode === 'single'
+                    ? story.sentences[currentSentenceIdx]
+                    : story.sentences.join(' ');
+                content.innerHTML = `<p>${formatWithHighlightedPunct(text)}</p>`;
+            } else {
+                btnFull.className = 'px-3 py-1 rounded-lg font-bold text-xs bg-white text-rose-700 shadow-sm';
+                btnCurrent.className = 'px-3 py-1 rounded-lg font-bold text-xs text-rose-500 hover:text-rose-700';
+                const fullParagraph = story.sentences.join(' ');
+                content.innerHTML = `
+                    <p class="text-xs font-bold uppercase tracking-wider text-rose-500 mb-1.5">Cerita Utuh: ${story.title}</p>
+                    <p>${formatWithHighlightedPunct(fullParagraph)}</p>
+                `;
+            }
+        }
+
+        // ============================
+        // SPAWN & ANIMASI KARTU KATA
+        // ============================
+        function spawnCards() {
+            const arena = document.getElementById('arena');
+            arena.innerHTML = '';
+            cards = [];
+            selectedOrder = [];
+            renderAssembledBox();
+
+            const story = stories[currentStoryIdx];
+            const targetSentences = viewMode === 'single'
+                ? [story.sentences[currentSentenceIdx]]
+                : story.sentences;
+
+            let tokens = [];
+            targetSentences.forEach(s => {
+                tokens = tokens.concat(tokenizeSentence(s));
+            });
+
+            tokens = shuffleArray(tokens);
+
+            const arenaW = arena.clientWidth || 800;
+            const arenaH = arena.clientHeight || 380;
+
+            // Skala ukuran teks agar tetap rapi saat banyak kata (mode Semua Kalimat)
+            const isMany = tokens.length > 18;
+            const sizeClass = isMany
+                ? 'px-3.5 py-1.5 text-base sm:text-lg'
+                : 'px-5 py-2.5 text-lg sm:text-2xl';
+
+            tokens.forEach((tok, idx) => {
+                const el = document.createElement('button');
+                el.type = 'button';
+                const colorClass = pastelPalette[idx % pastelPalette.length];
+                el.className = `word-pill rounded-full border-2 font-extrabold ${colorClass} ${sizeClass} ${tok.isPunct ? 'is-punct' : ''}`;
+                el.textContent = tok.text;
+
+                arena.appendChild(el);
+
+                const w = el.offsetWidth || 80;
+                const h = el.offsetHeight || 44;
+
+                const pad = 12;
+                const maxX = Math.max(pad, arenaW - w - pad);
+                const maxY = Math.max(pad, arenaH - h - pad);
+
+                // Kecepatan melayang pelan & ramah anak
+                const speedBase = isMany ? 0.45 : 0.65;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = speedBase + Math.random() * 0.45;
+
+                const card = {
+                    id: idx,
+                    text: tok.text,
+                    isPunct: tok.isPunct,
+                    colorClass,
+                    x: pad + Math.random() * (maxX - pad),
+                    y: pad + Math.random() * (maxY - pad),
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    width: w,
+                    height: h,
+                    el,
+                    selected: false
+                };
+
+                el.onclick = () => toggleCardSelection(card.id);
+                el.style.transform = `translate3d(${card.x}px, ${card.y}px, 0)`;
+                cards.push(card);
+            });
+        }
+
+        function animateCards() {
+            const arena = document.getElementById('arena');
+            const arenaW = arena.clientWidth || 800;
+            const arenaH = arena.clientHeight || 380;
+
+            if (!isPaused) {
+                for (let i = 0; i < cards.length; i++) {
+                    const c = cards[i];
+                    c.x += c.vx;
+                    c.y += c.vy;
+
+                    // Pantulan dari dinding kiri & kanan
+                    if (c.x <= 6) {
+                        c.x = 6;
+                        c.vx = Math.abs(c.vx);
+                    } else if (c.x + c.width >= arenaW - 6) {
+                        c.x = Math.max(6, arenaW - c.width - 6);
+                        c.vx = -Math.abs(c.vx);
+                    }
+
+                    // Pantulan dari dinding atas & bawah
+                    if (c.y <= 6) {
+                        c.y = 6;
+                        c.vy = Math.abs(c.vy);
+                    } else if (c.y + c.height >= arenaH - 6) {
+                        c.y = Math.max(6, arenaH - c.height - 6);
+                        c.vy = -Math.abs(c.vy);
+                    }
+
+                    c.el.style.transform = `translate3d(${c.x}px, ${c.y}px, 0)`;
+                }
+            }
+
+            rafId = requestAnimationFrame(animateCards);
+        }
+
+        // ============================
+        // INTERAKSI KOTAK SUSUNAN
+        // ============================
+        function toggleCardSelection(cardId) {
+            const card = cards.find(c => c.id === cardId);
+            if (!card) return;
+
+            card.selected = !card.selected;
+            if (card.selected) {
+                card.el.classList.add('is-selected');
+                selectedOrder.push(card.id);
+                playPopSound(true);
+            } else {
+                card.el.classList.remove('is-selected');
+                selectedOrder = selectedOrder.filter(id => id !== card.id);
+                playPopSound(false);
+            }
+            renderAssembledBox();
+        }
+
+        function clearAssembled() {
+            selectedOrder = [];
+            cards.forEach(c => {
+                c.selected = false;
+                c.el.classList.remove('is-selected');
+            });
+            renderAssembledBox();
+            playPopSound(false);
+        }
+
+        function renderAssembledBox() {
+            const box = document.getElementById('assembled-box');
+            const countEl = document.getElementById('assembled-count');
+            countEl.textContent = `${selectedOrder.length} kata`;
+
+            if (selectedOrder.length === 0) {
+                box.innerHTML = `<span id="assembled-placeholder" class="text-slate-400 font-semibold text-sm sm:text-base italic px-2">Klik kartu kata yang melayang untuk mulai menyusun kalimat di sini...</span>`;
+                return;
+            }
+
+            box.innerHTML = selectedOrder.map(id => {
+                const c = cards.find(item => item.id === id);
+                if (!c) return '';
+                return `
+                    <button type="button" onclick="toggleCardSelection(${c.id})" title="Klik untuk mengembalikan ke arena"
+                        class="btn-soft rounded-full border-2 font-extrabold px-4 py-1.5 text-base sm:text-xl ${c.colorClass} ${c.isPunct ? 'font-display min-w-[42px]' : ''}">
+                        ${c.text}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // Menjaga kartu tetap di dalam arena saat ukuran layar berubah
+        window.addEventListener('resize', () => {
+            const arena = document.getElementById('arena');
+            const arenaW = arena.clientWidth || 800;
+            const arenaH = arena.clientHeight || 380;
+            cards.forEach(c => {
+                c.x = Math.min(Math.max(6, c.x), Math.max(6, arenaW - c.width - 6));
+                c.y = Math.min(Math.max(6, c.y), Math.max(6, arenaH - c.height - 6));
+                c.el.style.transform = `translate3d(${c.x}px, ${c.y}px, 0)`;
+            });
+        });
+
+        // Inisialisasi saat halaman dimuat
+        window.onload = function () {
+            renderStoryTabs();
+            updateModeButtons();
+            renderAnswerContent();
+            spawnCards();
+            animateCards();
+        };
+    </script>
+</body>
+</html>
